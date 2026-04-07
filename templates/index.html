@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZHBC Budget Analysis Dashboard</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <style>
+    /* ── Reset & Base ─────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --navy:  #1B3A5C;
+      --blue:  #2E75B6;
+      --slate: #455A64;
+      --gray:  #789098;
+      --red:   #C62828;
+      --green: #2E7D32;
+      --bg:    #F0F4F8;
+      --card:  #FFFFFF;
+      --border:#DDE3EA;
+    }
+    body { font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); color: #2D3748; min-height: 100vh; }
+
+    /* ── Header ────────────────────────────────────────────────────────── */
+    header {
+      background: var(--navy);
+      color: #fff;
+      padding: 18px 32px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.25);
+    }
+    header .logo-circle {
+      width: 48px; height: 48px; border-radius: 50%;
+      background: var(--blue); display: flex; align-items: center; justify-content: center;
+      font-size: 22px; flex-shrink: 0;
+    }
+    header h1  { font-size: 1.35rem; font-weight: 700; letter-spacing: .3px; }
+    header p   { font-size: .82rem; color: #A8C4E0; margin-top: 2px; }
+
+    /* ── Main layout ────────────────────────────────────────────────────── */
+    main { max-width: 1100px; margin: 0 auto; padding: 32px 20px 64px; }
+
+    /* ── Card ──────────────────────────────────────────────────────────── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.06);
+      padding: 28px 32px;
+      margin-bottom: 24px;
+    }
+    .card-title {
+      font-size: 1rem; font-weight: 700; color: var(--navy);
+      margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
+    }
+    .card-title i { color: var(--blue); }
+
+    /* ── Upload area ────────────────────────────────────────────────────── */
+    #upload-section .intro {
+      font-size: .95rem; color: var(--slate); margin-bottom: 24px; line-height: 1.6;
+    }
+    .drop-zone {
+      border: 2.5px dashed var(--blue);
+      border-radius: 10px;
+      padding: 48px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: background .2s, border-color .2s;
+      background: #EBF4FB;
+    }
+    .drop-zone:hover, .drop-zone.drag-over { background: #D6EAF8; border-color: var(--navy); }
+    .drop-zone i { font-size: 2.8rem; color: var(--blue); margin-bottom: 12px; display: block; }
+    .drop-zone .dz-label { font-size: 1.05rem; font-weight: 600; color: var(--navy); }
+    .drop-zone .dz-sub   { font-size: .85rem; color: var(--gray); margin-top: 6px; }
+    .drop-zone .dz-file  { font-size: .9rem; color: var(--green); margin-top: 10px; font-weight: 600; }
+    #file-input { display: none; }
+
+    .period-notice {
+      margin-top: 18px;
+      padding: 12px 18px;
+      background: #EBF4FB;
+      border-left: 4px solid var(--blue);
+      border-radius: 4px;
+      font-size: .88rem;
+      color: var(--slate);
+    }
+    .period-notice strong { color: var(--navy); }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 12px 28px; border: none; border-radius: 7px;
+      font-size: .95rem; font-weight: 600; cursor: pointer;
+      transition: opacity .18s, transform .12s;
+    }
+    .btn:hover   { opacity: .88; transform: translateY(-1px); }
+    .btn:active  { transform: translateY(0); }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-navy    { background: var(--navy); color: #fff; }
+    .btn-green   { background: var(--green); color: #fff; }
+    .btn-sm      { padding: 7px 16px; font-size: .85rem; }
+    #analyze-btn { margin-top: 22px; }
+
+    /* ── Loading ────────────────────────────────────────────────────────── */
+    #loading-section {
+      text-align: center; padding: 80px 20px;
+    }
+    .spinner {
+      width: 60px; height: 60px; border: 6px solid #D0E4F5;
+      border-top-color: var(--blue); border-radius: 50%;
+      animation: spin .8s linear infinite; margin: 0 auto 20px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading-section p { font-size: 1.05rem; color: var(--slate); }
+
+    /* ── Results ────────────────────────────────────────────────────────── */
+    #results-section { display: none; }
+
+    /* KPI cards */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .kpi-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px 24px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .kpi-card .kpi-label { font-size: .78rem; text-transform: uppercase; letter-spacing: .8px; color: var(--gray); font-weight: 600; }
+    .kpi-card .kpi-value { font-size: 1.6rem; font-weight: 700; color: var(--navy); }
+    .kpi-card .kpi-sub   { font-size: .78rem; color: var(--gray); }
+    .kpi-card.kpi-flag   { border-left: 4px solid var(--red); }
+    .kpi-card.kpi-over   { border-left: 4px solid var(--red); }
+    .kpi-card.kpi-green  { border-left: 4px solid var(--green); }
+    .kpi-card .kpi-value.red   { color: var(--red); }
+    .kpi-card .kpi-value.green { color: var(--green); }
+
+    /* Charts */
+    .chart-wrap { position: relative; height: 320px; }
+
+    /* Flagged table */
+    .flag-banner {
+      background: #FFEBEE; border: 1px solid #FFCDD2; border-radius: 8px;
+      padding: 12px 18px; margin-bottom: 16px;
+      display: flex; align-items: center; gap: 10px;
+      font-size: .9rem; color: var(--red); font-weight: 600;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+    thead th {
+      background: var(--navy); color: #fff; padding: 9px 12px;
+      text-align: left; font-weight: 600; font-size: .8rem;
+      text-transform: uppercase; letter-spacing: .5px;
+    }
+    thead th.right { text-align: right; }
+    tbody tr:nth-child(even) { background: #F8FAFC; }
+    tbody td { padding: 8px 12px; border-bottom: 1px solid #ECEFF1; vertical-align: top; }
+    tbody td.right { text-align: right; font-variant-numeric: tabular-nums; }
+    tbody td.center { text-align: center; }
+    .badge {
+      display: inline-block; padding: 2px 9px; border-radius: 12px;
+      font-size: .73rem; font-weight: 700; letter-spacing: .3px;
+    }
+    .badge-red    { background: #FFCDD2; color: var(--red); }
+    .badge-orange { background: #FFE0B2; color: #E65100; }
+    .badge-green  { background: #E8F5E9; color: var(--green); }
+    .badge-blue   { background: #E3F2FD; color: var(--blue); }
+    .badge-gray   { background: #F5F5F5; color: var(--slate); }
+    .amt-red      { color: var(--red); font-weight: 600; }
+    .amt-green    { color: var(--green); }
+
+    /* Department accordion */
+    .dept-item { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 14px; overflow: hidden; }
+    .dept-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 20px; cursor: pointer; background: #F8FAFC;
+      user-select: none;
+    }
+    .dept-header:hover { background: #EDF2F7; }
+    .dept-header .dept-name  { font-weight: 700; color: var(--navy); font-size: .95rem; }
+    .dept-header .dept-stats { display: flex; gap: 24px; align-items: center; }
+    .dept-header .stat-item  { font-size: .82rem; color: var(--slate); text-align: right; }
+    .dept-header .stat-item span { display: block; font-weight: 700; color: var(--navy); font-size: .92rem; }
+    .dept-header .chevron { color: var(--gray); transition: transform .2s; font-size: .85rem; }
+    .dept-header.open .chevron { transform: rotate(180deg); }
+    .dept-body { padding: 0 20px 20px; display: none; }
+    .dept-body.open { display: block; }
+
+    /* Sub-tables inside dept */
+    .acct-item { margin-top: 16px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+    .acct-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 9px 14px; background: #EEF2F7; cursor: pointer;
+    }
+    .acct-header:hover { background: #E2E8F0; }
+    .acct-header .acct-name { font-weight: 600; color: var(--slate); font-size: .88rem; }
+    .acct-header .acct-chevron { color: var(--gray); font-size: .75rem; transition: transform .2s; }
+    .acct-header.open .acct-chevron { transform: rotate(180deg); }
+    .acct-body { display: none; padding: 12px 14px; }
+    .acct-body.open { display: block; }
+
+    /* Download bar */
+    .download-bar {
+      position: sticky; bottom: 0; left: 0; right: 0;
+      background: var(--navy);
+      padding: 14px 32px;
+      display: flex; align-items: center; justify-content: space-between;
+      box-shadow: 0 -2px 10px rgba(0,0,0,.2);
+      z-index: 100;
+    }
+    .download-bar p { color: #A8C4E0; font-size: .88rem; }
+    .download-bar strong { color: #fff; }
+
+    /* Back button */
+    .back-row { margin-bottom: 20px; }
+
+    /* Error */
+    .error-box {
+      background: #FFEBEE; border: 1px solid #FFCDD2; border-radius: 8px;
+      padding: 18px 24px; color: var(--red); margin-top: 16px;
+      display: none;
+    }
+    .error-box i { margin-right: 8px; }
+
+    /* Responsive tweaks */
+    @media (max-width: 640px) {
+      .dept-header .dept-stats { gap: 12px; }
+      .kpi-card .kpi-value { font-size: 1.3rem; }
+      main { padding: 20px 12px 100px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Header ─────────────────────────────────────────────────────────────── -->
+<header>
+  <div class="logo-circle"><i class="fa-solid fa-church"></i></div>
+  <div>
+    <h1>Zion Hill Baptist Church</h1>
+    <p>Budget Analysis Dashboard · Los Angeles, CA</p>
+  </div>
+</header>
+
+<main>
+
+  <!-- ── Upload Section ─────────────────────────────────────────────────── -->
+  <div id="upload-section">
+    <div class="card">
+      <div class="card-title"><i class="fa-solid fa-file-arrow-up"></i> Upload Ledger PDF</div>
+      <p class="intro">
+        Upload your Detail Ledger PDF exported from the accounting software. The dashboard will
+        automatically parse the budget data, flag items requiring attention, and generate your
+        full Word report — all in one click.
+      </p>
+
+      <div class="drop-zone" id="drop-zone">
+        <i class="fa-solid fa-cloud-arrow-up"></i>
+        <div class="dz-label">Drag &amp; drop your PDF here</div>
+        <div class="dz-sub">or click to browse</div>
+        <div class="dz-file" id="file-label"></div>
+      </div>
+      <input type="file" id="file-input" accept=".pdf" />
+
+      <div class="period-notice">
+        <i class="fa-solid fa-calendar-check"></i>
+        <strong>Auto-detected period:</strong>
+        Period <strong id="period-num">{{ periods }}</strong> of 12 &mdash;
+        <strong>{{ period_label }}</strong>.
+        The report will prorate budgets to this point in the fiscal year.
+      </div>
+
+      <div class="error-box" id="error-box">
+        <i class="fa-solid fa-circle-exclamation"></i>
+        <span id="error-text"></span>
+      </div>
+
+      <button class="btn btn-primary" id="analyze-btn" disabled>
+        <i class="fa-solid fa-magnifying-glass-chart"></i> Analyze Budget
+      </button>
+    </div>
+  </div>
+
+  <!-- ── Loading Section ────────────────────────────────────────────────── -->
+  <div id="loading-section" style="display:none">
+    <div class="spinner"></div>
+    <p>Analyzing your budget data&hellip;</p>
+    <p style="font-size:.82rem;color:var(--gray);margin-top:8px">This usually takes 5 – 15 seconds.</p>
+  </div>
+
+  <!-- ── Results Section ────────────────────────────────────────────────── -->
+  <div id="results-section">
+    <div class="back-row">
+      <button class="btn btn-navy btn-sm" onclick="resetToUpload()">
+        <i class="fa-solid fa-arrow-left"></i> Upload Another PDF
+      </button>
+    </div>
+
+    <!-- Report meta -->
+    <div class="card" style="padding:20px 32px">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+        <div>
+          <div style="font-size:.75rem;text-transform:uppercase;letter-spacing:.8px;color:var(--gray);font-weight:600">Report Period</div>
+          <div id="result-period-label" style="font-size:1.1rem;font-weight:700;color:var(--navy);margin-top:2px"></div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:.75rem;color:var(--gray)">Report Date</div>
+          <div id="result-date" style="font-size:.9rem;color:var(--slate);font-weight:600"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- KPI row -->
+    <div class="kpi-grid" id="kpi-grid"></div>
+
+    <!-- Chart -->
+    <div class="card">
+      <div class="card-title"><i class="fa-solid fa-chart-bar"></i> Budget vs. YTD Actual by Department</div>
+      <div class="chart-wrap"><canvas id="dept-chart"></canvas></div>
+    </div>
+
+    <!-- Flagged items -->
+    <div class="card" id="flagged-card">
+      <div class="card-title" style="color:var(--red)"><i class="fa-solid fa-triangle-exclamation"></i> Items Requiring Attention</div>
+      <div class="flag-banner" id="flag-banner"></div>
+      <div style="overflow-x:auto">
+        <table id="flagged-table">
+          <thead>
+            <tr>
+              <th>Dept</th><th>Acct #</th><th>Account Name</th>
+              <th class="right">Annual Budget</th>
+              <th class="right">Expected YTD</th>
+              <th class="right">YTD Actual</th>
+              <th class="right">Variance</th>
+              <th class="center">Status</th>
+            </tr>
+          </thead>
+          <tbody id="flagged-tbody"></tbody>
+        </table>
+      </div>
+      <div id="no-flags" style="display:none;text-align:center;padding:24px;color:var(--green);font-weight:600">
+        <i class="fa-solid fa-circle-check" style="font-size:1.5rem;display:block;margin-bottom:8px"></i>
+        All accounts are within budget thresholds for this period.
+      </div>
+    </div>
+
+    <!-- Department details -->
+    <div class="card">
+      <div class="card-title"><i class="fa-solid fa-building"></i> Department Detail</div>
+      <div id="dept-accordion"></div>
+    </div>
+  </div>
+
+</main>
+
+<!-- ── Download bar (shown when results are visible) ──────────────────────── -->
+<div class="download-bar" id="download-bar" style="display:none">
+  <div>
+    <strong>Word Report Ready</strong>
+    <p>Full .docx with transaction tables and committee notes boxes</p>
+  </div>
+  <a id="download-link" href="#" target="_blank">
+    <button class="btn btn-green">
+      <i class="fa-solid fa-file-word"></i> Download .docx Report
+    </button>
+  </a>
+</div>
+
+
+<script>
+/* ── Helpers ────────────────────────────────────────────────────────────── */
+const $ = id => document.getElementById(id);
+
+function fmtMoney(n) {
+  if (n == null) return '$0.00';
+  const abs = Math.abs(n);
+  const s = abs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return n < 0 ? `($${s})` : `$${s}`;
+}
+
+function statusBadge(key, label) {
+  const cls = {
+    over: 'badge-red', under_income: 'badge-red',
+    unbudgeted: 'badge-orange', under: 'badge-green',
+    above_income: 'badge-green', on_track: 'badge-blue',
+    none: 'badge-gray'
+  }[key] || 'badge-gray';
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+
+function varClass(v, budget) {
+  if (Math.abs(v) < 250) return '';
+  if (budget > 0) return v > 0 ? 'amt-red' : 'amt-green';
+  return v > 0 ? 'amt-green' : 'amt-red';  // income dept: positive = good
+}
+
+/* ── File upload handling ─────────────────────────────────────────────── */
+const dropZone  = $('drop-zone');
+const fileInput = $('file-input');
+const analyzeBtn = $('analyze-btn');
+let selectedFile = null;
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f) setFile(f);
+});
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) setFile(fileInput.files[0]);
+});
+
+function setFile(f) {
+  if (!f.name.toLowerCase().endsWith('.pdf')) {
+    showError('Please select a PDF file.');
+    return;
+  }
+  selectedFile = f;
+  $('file-label').textContent = `✓ ${f.name}`;
+  analyzeBtn.disabled = false;
+  hideError();
+}
+
+/* ── Analyze ──────────────────────────────────────────────────────────── */
+analyzeBtn.addEventListener('click', async () => {
+  if (!selectedFile) return;
+  hideError();
+  $('upload-section').style.display = 'none';
+  $('loading-section').style.display = 'block';
+
+  const fd = new FormData();
+  fd.append('pdf', selectedFile);
+
+  try {
+    const res  = await fetch('/analyze', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Analysis failed.');
+    renderResults(data);
+  } catch (err) {
+    $('loading-section').style.display = 'none';
+    $('upload-section').style.display = 'block';
+    showError(err.message);
+  }
+});
+
+/* ── Render results ───────────────────────────────────────────────────── */
+function renderResults(data) {
+  $('loading-section').style.display = 'none';
+
+  /* Period / date */
+  $('result-period-label').textContent = data.period_label;
+  $('result-date').textContent = data.report_date;
+
+  /* KPIs */
+  const s = data.summary;
+  const kpiGrid = $('kpi-grid');
+  kpiGrid.innerHTML = '';
+
+  const kpis = [
+    { label: 'Annual Budget',   value: fmtMoney(s.total_budget),   sub: 'Full fiscal year',          cls: '' },
+    { label: `Expected YTD`,    value: fmtMoney(s.total_expected),  sub: `${data.periods}/${data.total_periods} of year elapsed`, cls: '' },
+    { label: 'YTD Actual',      value: fmtMoney(s.total_actual),    sub: 'Total spent / received',    cls: '' },
+    {
+      label: 'YTD Variance',
+      value: fmtMoney(s.total_variance),
+      sub:   s.total_variance > 0 ? 'Over expected' : 'Under expected',
+      cls:   Math.abs(s.total_variance) > 500 ? (s.total_variance > 0 ? 'kpi-over' : 'kpi-green') : '',
+      valCls: Math.abs(s.total_variance) > 500 ? (s.total_variance > 0 ? 'red' : 'green') : '',
+    },
+    {
+      label: 'Flagged Items',
+      value: String(s.flagged_count),
+      sub:   s.flagged_count ? 'Require attention' : 'All on track',
+      cls:   s.flagged_count ? 'kpi-flag' : 'kpi-green',
+      valCls: s.flagged_count ? 'red' : 'green',
+    },
+  ];
+
+  kpis.forEach(k => {
+    const el = document.createElement('div');
+    el.className = `kpi-card ${k.cls || ''}`;
+    el.innerHTML = `
+      <div class="kpi-label">${k.label}</div>
+      <div class="kpi-value ${k.valCls || ''}">${k.value}</div>
+      <div class="kpi-sub">${k.sub}</div>
+    `;
+    kpiGrid.appendChild(el);
+  });
+
+  /* Chart */
+  renderChart(data.departments);
+
+  /* Flagged table */
+  if (data.flagged.length > 0) {
+    $('flag-banner').innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i>
+      ${data.flagged.length} account${data.flagged.length > 1 ? 's' : ''} significantly over budget,
+      below income target, or with unbudgeted spending.`;
+    const tbody = $('flagged-tbody');
+    tbody.innerHTML = '';
+    data.flagged.forEach(f => {
+      const vCls = varClass(f.variance, f.budget);
+      tbody.innerHTML += `<tr>
+        <td class="center"><strong>${f.dept_code}</strong></td>
+        <td>${f.number}</td>
+        <td>${f.name}</td>
+        <td class="right">${fmtMoney(f.budget)}</td>
+        <td class="right">${fmtMoney(f.expected)}</td>
+        <td class="right">${fmtMoney(f.actual)}</td>
+        <td class="right ${vCls}">${fmtMoney(f.variance)}</td>
+        <td class="center">${statusBadge(f.status_key, f.status_label)}</td>
+      </tr>`;
+    });
+    $('no-flags').style.display = 'none';
+  } else {
+    $('flag-banner').style.display = 'none';
+    $('flagged-table').style.display = 'none';
+    $('no-flags').style.display = 'block';
+  }
+
+  /* Department accordion */
+  const accordion = $('dept-accordion');
+  accordion.innerHTML = '';
+  data.departments.forEach((dept, di) => {
+    const vCls = varClass(dept.variance, dept.budget);
+    const item  = document.createElement('div');
+    item.className = 'dept-item';
+    item.innerHTML = `
+      <div class="dept-header" id="dept-hdr-${di}" onclick="toggleDept(${di})">
+        <div class="dept-name">DEPT ${dept.code}: ${dept.name}</div>
+        <div class="dept-stats">
+          <div class="stat-item">Annual Budget<span>${fmtMoney(dept.budget)}</span></div>
+          <div class="stat-item">Expected YTD<span>${fmtMoney(dept.expected)}</span></div>
+          <div class="stat-item">YTD Actual<span>${fmtMoney(dept.actual)}</span></div>
+          <div class="stat-item">Variance<span class="${vCls}">${fmtMoney(dept.variance)}</span></div>
+          <i class="fa-solid fa-chevron-down chevron"></i>
+        </div>
+      </div>
+      <div class="dept-body" id="dept-body-${di}">
+        ${renderDeptBody(dept, di)}
+      </div>`;
+    accordion.appendChild(item);
+  });
+
+  /* Download link */
+  $('download-link').href = `/download/${data.download_token}`;
+
+  /* Show results */
+  $('results-section').style.display = 'block';
+  $('download-bar').style.display = 'flex';
+}
+
+function renderDeptBody(dept, di) {
+  if (!dept.accounts || dept.accounts.length === 0) return '<p style="color:var(--gray);padding:12px 0">No accounts.</p>';
+  let html = '<div style="overflow-x:auto;margin-bottom:16px"><table><thead><tr><th>Acct #</th><th>Name</th><th class="right">Annual Budget</th><th class="right">Expected YTD</th><th class="right">YTD Actual</th><th class="right">Variance</th><th class="center">Status</th></tr></thead><tbody>';
+  dept.accounts.forEach(a => {
+    const vCls = varClass(a.variance, a.budget);
+    html += `<tr>
+      <td>${a.number}</td><td>${a.name}</td>
+      <td class="right">${fmtMoney(a.budget)}</td>
+      <td class="right">${fmtMoney(a.expected)}</td>
+      <td class="right">${fmtMoney(a.actual)}</td>
+      <td class="right ${vCls}">${fmtMoney(a.variance)}</td>
+      <td class="center">${statusBadge(a.status_key, a.status_label)}</td>
+    </tr>`;
+  });
+  html += '</tbody></table></div>';
+
+  /* Per-account transaction details */
+  dept.accounts.forEach((a, ai) => {
+    if (!a.transactions || a.transactions.length === 0) return;
+    html += `<div class="acct-item">
+      <div class="acct-header" id="acct-hdr-${di}-${ai}" onclick="toggleAcct(${di},${ai})">
+        <span class="acct-name">${a.number} – ${a.name} &nbsp;<span style="color:var(--gray);font-weight:400;font-size:.8rem">(${a.transactions.length} transaction${a.transactions.length>1?'s':''})</span></span>
+        <i class="fa-solid fa-chevron-down acct-chevron"></i>
+      </div>
+      <div class="acct-body" id="acct-body-${di}-${ai}">
+        <div style="overflow-x:auto"><table>
+          <thead><tr><th>Per.</th><th>Date</th><th>Description</th><th>Reference</th><th class="right">Amount</th></tr></thead>
+          <tbody>
+            ${a.transactions.map((tx, ti) => `<tr style="${ti%2===1?'background:#F8FAFC':''}">
+              <td class="center">${tx.period}</td>
+              <td>${tx.date}</td>
+              <td>${tx.description}</td>
+              <td>${tx.reference}</td>
+              <td class="right ${tx.amount < 0 ? 'amt-green':''}">${fmtMoney(tx.amount)}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table></div>
+      </div>
+    </div>`;
+  });
+
+  return html;
+}
+
+/* ── Chart ────────────────────────────────────────────────────────────── */
+let chartInstance = null;
+function renderChart(departments) {
+  const labels  = departments.map(d => `Dept ${d.code}`);
+  const budgets = departments.map(d => Math.abs(d.budget));
+  const actuals = departments.map(d => Math.abs(d.actual));
+
+  if (chartInstance) chartInstance.destroy();
+  chartInstance = new Chart($('dept-chart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Annual Budget', data: budgets, backgroundColor: 'rgba(46,117,182,.75)', borderRadius: 4 },
+        { label: 'YTD Actual',    data: actuals, backgroundColor: 'rgba(27,58,92,.75)',  borderRadius: 4 },
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'top', labels: { font: { size: 12 } } },
+        tooltip: {
+          callbacks: {
+            label: ctx => ` ${ctx.dataset.label}: ${fmtMoney(ctx.raw)}`
+          }
+        }
+      },
+      scales: {
+        x: { grid: { display: false } },
+        y: {
+          ticks: {
+            callback: v => '$' + (v >= 1000 ? (v/1000).toFixed(0)+'k' : v)
+          }
+        }
+      }
+    }
+  });
+}
+
+/* ── Accordion toggles ────────────────────────────────────────────────── */
+function toggleDept(i) {
+  const hdr  = $(`dept-hdr-${i}`);
+  const body = $(`dept-body-${i}`);
+  hdr.classList.toggle('open');
+  body.classList.toggle('open');
+}
+
+function toggleAcct(di, ai) {
+  const hdr  = $(`acct-hdr-${di}-${ai}`);
+  const body = $(`acct-body-${di}-${ai}`);
+  hdr.classList.toggle('open');
+  body.classList.toggle('open');
+}
+
+/* ── Reset ────────────────────────────────────────────────────────────── */
+function resetToUpload() {
+  $('results-section').style.display = 'none';
+  $('download-bar').style.display = 'none';
+  $('upload-section').style.display = 'block';
+  selectedFile = null;
+  $('file-label').textContent = '';
+  analyzeBtn.disabled = true;
+  fileInput.value = '';
+}
+
+/* ── Error display ────────────────────────────────────────────────────── */
+function showError(msg) {
+  const box = $('error-box');
+  $('error-text').textContent = msg;
+  box.style.display = 'block';
+}
+function hideError() {
+  $('error-box').style.display = 'none';
+}
+</script>
+</body>
+</html>
